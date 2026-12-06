@@ -191,18 +191,36 @@ protected:
         }
     }
 
-    double getTPS() {
-        if (!m_tpsInput) return 240.0;
-        std::string s = m_tpsInput->getString();
-        if (s.empty()) return 240.0;
-
-        double value = 0.0;
-        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value);
-        if (ec != std::errc{} || !std::isfinite(value) || value <= 0.0) {
-            return 0.0;
-        }
-        return value;
+    
+double getTPS() {
+    if (!m_tpsInput) {
+        return 240.0;
     }
+
+    std::string s = m_tpsInput->getString();
+
+    if (s.empty()) {
+        return 240.0;
+    }
+
+    double value = 0.0;
+
+    auto [ptr, ec] = std::from_chars(
+        s.data(),
+        s.data() + s.size(),
+        value
+    );
+
+    // Reject invalid numbers and trailing characters.
+    if (ec != std::errc{} ||
+        ptr != s.data() + s.size() ||
+        !std::isfinite(value) ||
+        value <= 0.0) {
+        return 0.0;
+    }
+
+    return value;
+}
 
     void recalculateAndDisplay() {
         double gap = WaveGapCalculator::calculateGap(m_selectedSize, m_selectedSpeed, getTPS(), m_isRecommended);
