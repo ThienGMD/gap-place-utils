@@ -47,7 +47,6 @@ jobs:
       - name: Build Geode Mod
         uses: geode-sdk/build-geode-mod@main
         with:
-          sdk: given
           combine: true
           target: ${{ matrix.config.target }}
           use-cpm-cache: false
