@@ -7,6 +7,10 @@ on:
     branches:
       - "**"
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   build:
     name: Build ${{ matrix.config.name }}
@@ -18,9 +22,11 @@ jobs:
         config:
           - name: Windows
             os: windows-latest
+            target: Win64
 
           - name: macOS
             os: macos-latest
+            target: MacOS
 
           - name: iOS
             os: macos-latest
@@ -36,13 +42,15 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build Geode Mod
         uses: geode-sdk/build-geode-mod@main
         with:
+          sdk: given
           combine: true
           target: ${{ matrix.config.target }}
+          use-cpm-cache: false
 
   package:
     name: Package builds
@@ -52,10 +60,11 @@ jobs:
     steps:
       - name: Combine builds
         uses: geode-sdk/build-geode-mod/combine@main
-        id: build
+        id: combine
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - name: Upload combined mod
+        uses: actions/upload-artifact@v7
         with:
-          name: Build-Output
-          path: ${{ steps.build.outputs.build-output }}
+          name: Wave-Gap-Calculator
+          path: ${{ steps.combine.outputs.build-output }}
+          if-no-files-found: error
