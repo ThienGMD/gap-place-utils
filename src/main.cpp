@@ -181,9 +181,6 @@ public:
         const double error =
             actual - requested;
 
-        const double absoluteError =
-            std::abs(error);
-
         return fmt::format(
             "Rounding: {} -> {} units | Error: {}",
             NumberUtils::format(requested),
@@ -753,7 +750,7 @@ protected:
     // INITIALIZATION
     // --------------------------------------------------------
 
-    bool init() override {
+    bool init() {
 
         if (!Popup::init(340.f, 245.f)) {
             return false;
