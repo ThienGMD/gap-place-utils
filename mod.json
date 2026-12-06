@@ -9,14 +9,9 @@
 	"id": "thiengmd.wave-gap-calculator",
 	"name": "Wave Gap Calculator",
 	"version": "v1.0.0",
-	"developer": ["verycoolprofile", "thiengmd"], 
+	"developers": ["verycoolprofile", "thiengmd"],
 	"description": "Calculates exact wave gap limits for any TPS and places gap structures in the level editor.",
 	"logo": "logo.png",
-	"resources": {
-		"sprites": [
-			"resources/icon.png"
-		]
-	},
 	"settings": {
 		"default-tps": {
 			"name": "Default TPS / FPS",
@@ -60,6 +55,6 @@
 		"gameplay"
 	],
 	"links": {
-		"source": "https://github.com/verycoolprofile/wave-gap-calculator"
+		"source": "https://github.com/ThienGMD/gap-place-utils"
 	}
 }
