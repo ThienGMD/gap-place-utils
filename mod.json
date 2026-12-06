@@ -6,10 +6,10 @@
 		"mac": "2.2081",
 		"ios": "2.2081"
 	},
-	"id": "verycoolprofile.wave-gap-calculator",
+	"id": "thiengmd.wave-gap-calculator",
 	"name": "Wave Gap Calculator",
 	"version": "v1.0.0",
-	"developer": "verycoolprofile",
+	"developer": ["verycoolprofile", "thiengmd"], 
 	"description": "Calculates exact wave gap limits for any TPS and places gap structures in the level editor.",
 	"logo": "logo.png",
 	"resources": {
