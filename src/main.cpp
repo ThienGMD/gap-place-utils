@@ -3,7 +3,9 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
 
+#include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -24,8 +26,7 @@ public:
             case WaveSpeed::Speed3x: return 468.001;
             case WaveSpeed::Speed4x: return 576.000;
             }
-        }
-        else {
+        } else {
             switch (speed) {
             case WaveSpeed::Speed05: return 502.321;
             case WaveSpeed::Speed1x: return 623.162;
@@ -38,23 +39,29 @@ public:
     }
 
     static double calculateGap(WaveSize size, WaveSpeed speed, double tps, bool isRecommended) {
-        if (tps <= 0.0) return 0.0;
+        if (!std::isfinite(tps) || tps <= 0.0) return 0.0;
 
         constexpr double h = 3.0;
-        double V = getWaveVertical(size, speed);
-        double deltag = V / tps;
+        double v = getWaveVertical(size, speed);
+        double deltaG = v / tps;
+        if (isRecommended) {
+            deltaG *= 2.0;
+        }
+        return h + deltaG;
+    }
 
-        return isRecommended ? (h + deltag * 2.0) : (h + deltag);
+    static std::string getRoundingStatus(double gap) {
+        if (gap <= 3.0) {
+            return "IEEE 754 Double: Cham day (g <= 3.0)";
+        }
+        float f32Gap = static_cast<float>(gap);
+        if (f32Gap <= 3.0f) {
+            return "Double64: Chinh xac | Editor Float32: Tron ve 3.0";
+        }
+        return fmt::format("Double64: Chinh xac | Editor Float32: {:.9g}", f32Gap);
     }
 };
 
-// ---------------------------------------------------------------------------
-// Popup
-// Uses geode::Popup (Geode 5, not templated) instead of a raw FLAlertLayer.
-// Popup takes care of touch priority, the dark overlay, the close button and
-// the back button, which is what was breaking on Android.
-// All clickable buttons live in m_buttonMenu so they share Popup's priority.
-// ---------------------------------------------------------------------------
 class WaveGapPopup : public Popup {
 protected:
     static constexpr const char* BG_ON = "GJ_button_01.png";
@@ -63,6 +70,7 @@ protected:
 
     TextInput* m_tpsInput = nullptr;
     CCLabelBMFont* m_resultLabel = nullptr;
+    CCLabelBMFont* m_roundingLabel = nullptr;
 
     CCMenuItemSpriteExtra* m_bigBtn = nullptr;
     CCMenuItemSpriteExtra* m_miniBtn = nullptr;
@@ -79,14 +87,13 @@ protected:
     };
     static constexpr std::array<const char*, 5> m_speedNames = { "0.5x", "1x", "2x", "3x", "4x" };
 
-    // Creates a button with a fixed pixel width so rows can be laid out by hand.
     CCMenuItemSpriteExtra* makeButton(char const* text, int width, char const* bg, float textScale, SEL_MenuHandler cb) {
         auto spr = ButtonSprite::create(text, width, true, "goldFont.fnt", bg, 30.f, textScale);
         return CCMenuItemSpriteExtra::create(spr, this, cb);
     }
 
-    // Places buttons in a centered horizontal row inside m_buttonMenu.
     void layoutRow(std::vector<CCMenuItemSpriteExtra*> const& btns, std::vector<float> const& widths, float y, float gap) {
+        if (btns.empty() || btns.size() != widths.size()) return;
         float total = gap * static_cast<float>(btns.size() - 1);
         for (float w : widths) total += w;
 
@@ -104,12 +111,11 @@ protected:
         }
     }
 
-    bool init() {
-        if (!Popup::init(330.f, 230.f)) return false;
+    bool init() override {
+        if (!Popup::init(340.f, 245.f)) return false;
 
         this->setTitle("Wave Gap Calculator");
 
-        // --- Settings ---
         double defaultTPS = Mod::get()->getSettingValue<double>("default-tps");
         std::string defaultMode = Mod::get()->getSettingValue<std::string>("default-mode");
         std::string defaultSize = Mod::get()->getSettingValue<std::string>("default-size");
@@ -117,20 +123,20 @@ protected:
         m_isRecommended = (defaultMode == "recommended");
         m_selectedSize = (defaultSize == "mini") ? WaveSize::Mini : WaveSize::Big;
 
-        // --- 1. TPS / FPS field ---
         auto tpsLabel = CCLabelBMFont::create("TPS / FPS:", "bigFont.fnt");
         tpsLabel->setScale(0.35f);
-        m_mainLayer->addChildAtPosition(tpsLabel, Anchor::Center, { -52.f, 52.f });
+        m_mainLayer->addChildAtPosition(tpsLabel, Anchor::Center, { -75.f, 60.f });
 
-        m_tpsInput = TextInput::create(75.f, "240", "chatFont.fnt");
-        m_tpsInput->setString(fmt::format("{:.0f}", defaultTPS));
-        m_tpsInput->setFilter("0123456789.");
+        m_tpsInput = TextInput::create(125.f, "240", "chatFont.fnt");
+        if (!std::isfinite(defaultTPS) || defaultTPS <= 0.0) defaultTPS = 240.0;
+        m_tpsInput->setString(fmt::format("{:.17g}", defaultTPS));
+        m_tpsInput->setFilter("0123456789.eE+-");
+        m_tpsInput->setMaxCharCount(0);
         m_tpsInput->setCallback([this](std::string const&) {
             this->recalculateAndDisplay();
-            });
-        m_mainLayer->addChildAtPosition(m_tpsInput, Anchor::Center, { 35.f, 52.f });
+        });
+        m_mainLayer->addChildAtPosition(m_tpsInput, Anchor::Center, { 38.f, 60.f });
 
-        // --- 2. Size / Mode row ---
         m_bigBtn = makeButton("Big", 40, BG_ON, 0.5f, menu_selector(WaveGapPopup::onSelectSizeBig));
         m_miniBtn = makeButton("Mini", 40, BG_OFF, 0.5f, menu_selector(WaveGapPopup::onSelectSizeMini));
         m_smallestBtn = makeButton("Smallest", 70, BG_ON, 0.5f, menu_selector(WaveGapPopup::onSelectSmallest));
@@ -139,37 +145,38 @@ protected:
         layoutRow(
             { m_bigBtn, m_miniBtn, m_smallestBtn, m_recBtn },
             { 40.f, 40.f, 70.f, 110.f },
-            16.f, 6.f
+            24.f, 6.f
         );
 
-        // --- 3. Speed row ---
         std::vector<CCMenuItemSpriteExtra*> speedBtns;
         std::vector<float> speedWidths;
         for (int i = 0; i < 5; ++i) {
             auto btn = makeButton(m_speedNames[i], 45, BG_SPEED_OFF, 0.45f, menu_selector(WaveGapPopup::onSelectSpeed));
-            btn->setTag(i); // index into m_speedValues
+            btn->setTag(i);
             m_speedBtns[i] = btn;
             speedBtns.push_back(btn);
             speedWidths.push_back(45.f);
         }
-        layoutRow(speedBtns, speedWidths, -18.f, 4.f);
+        layoutRow(speedBtns, speedWidths, -10.f, 4.f);
 
-        // --- 4. Result ---
         m_resultLabel = CCLabelBMFont::create("Gap: --- units", "bigFont.fnt");
         m_resultLabel->setScale(0.42f);
-        m_mainLayer->addChildAtPosition(m_resultLabel, Anchor::Center, { 0.f, -52.f });
+        m_mainLayer->addChildAtPosition(m_resultLabel, Anchor::Center, { 0.f, -42.f });
 
-        // --- 5. Place button ---
+        m_roundingLabel = CCLabelBMFont::create("", "chatFont.fnt");
+        m_roundingLabel->setScale(0.55f);
+        m_roundingLabel->setColor({ 200, 230, 255 });
+        m_mainLayer->addChildAtPosition(m_roundingLabel, Anchor::Center, { 0.f, -62.f });
+
         auto placeBtn = CCMenuItemSpriteExtra::create(
             ButtonSprite::create("Place Gap Blocks", "goldFont.fnt", BG_ON, 0.7f),
             this,
             menu_selector(WaveGapPopup::onPlaceBlocks)
         );
-        m_buttonMenu->addChildAtPosition(placeBtn, Anchor::Center, { 0.f, -85.f });
+        m_buttonMenu->addChildAtPosition(placeBtn, Anchor::Center, { 0.f, -92.f });
 
         updateVisuals();
         recalculateAndDisplay();
-
         return true;
     }
 
@@ -185,13 +192,16 @@ protected:
     }
 
     double getTPS() {
-        double tps = 240.0;
+        if (!m_tpsInput) return 240.0;
         std::string s = m_tpsInput->getString();
-        try {
-            if (!s.empty()) tps = std::stod(s);
+        if (s.empty()) return 240.0;
+
+        double value = 0.0;
+        auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), value);
+        if (ec != std::errc{} || !std::isfinite(value) || value <= 0.0) {
+            return 0.0;
         }
-        catch (...) {}
-        return tps;
+        return value;
     }
 
     void recalculateAndDisplay() {
@@ -199,7 +209,12 @@ protected:
         std::string modeText = m_isRecommended ? "Rec Gap" : "Min Gap";
 
         if (m_resultLabel) {
-            m_resultLabel->setString(fmt::format("{}: {:.6f} units", modeText, gap).c_str());
+            m_resultLabel->setString(fmt::format("{}: {:.17g} units", modeText, gap).c_str());
+            m_resultLabel->limitLabelWidth(310.f, 0.42f, 0.14f);
+        }
+        if (m_roundingLabel) {
+            m_roundingLabel->setString(WaveGapCalculator::getRoundingStatus(gap).c_str());
+            m_roundingLabel->limitLabelWidth(310.f, 0.55f, 0.25f);
         }
     }
 
@@ -217,7 +232,7 @@ protected:
 
     void onSelectSpeed(CCObject* sender) {
         auto btn = static_cast<CCNode*>(sender);
-        int idx = btn->getTag();
+        int idx = btn ? btn->getTag() : -1;
         if (idx < 0 || idx >= 5) return;
 
         m_selectedSpeed = m_speedValues[idx];
@@ -241,7 +256,7 @@ protected:
         double gap = WaveGapCalculator::calculateGap(m_selectedSize, m_selectedSpeed, getTPS(), m_isRecommended);
 
         auto editor = LevelEditorLayer::get();
-        if (!editor) {
+        if (!editor || !editor->m_objectLayer) {
             this->onClose(nullptr);
             return;
         }
@@ -255,7 +270,8 @@ protected:
         CCPoint bottomPos = { centerX, centerY - 15.f };
         auto bottomBlock = editor->createObject(1, bottomPos, true);
 
-        CCPoint topPos = { centerX, bottomPos.y + 30.f + static_cast<float>(gap) };
+        double exactTopY = static_cast<double>(bottomPos.y) + 30.0 + gap;
+        CCPoint topPos = { centerX, static_cast<float>(exactTopY) };
         auto topBlock = editor->createObject(1, topPos, true);
 
         if (Mod::get()->getSettingValue<bool>("auto-select-placed")) {
@@ -287,26 +303,16 @@ public:
     }
 };
 
-// ---------------------------------------------------------------------------
-// Editor button
-// Lives in its own CCMenu on EditorUI, so editor layout menus can't move it
-// or swallow its touches. It is positioned relative to an existing editor
-// button when that exists, with a fixed fallback otherwise.
-// ---------------------------------------------------------------------------
 class $modify(MyEditorUI, EditorUI) {
     bool init(LevelEditorLayer * editor) {
         if (!EditorUI::init(editor)) return false;
 
-        // NOTE: "logo.png"_spr only works if the file is listed under
-        // "resources" -> "sprites" in mod.json. Your mod.json lists
-        // resources/icon.png, so we try that and fall back to a text button.
         CCNode* btnSprite = nullptr;
         if (auto icon = CCSprite::create("icon.png"_spr)) {
             float maxSide = std::max(icon->getContentSize().width, icon->getContentSize().height);
             if (maxSide > 0.f) icon->setScale(30.f / maxSide);
             btnSprite = icon;
-        }
-        else {
+        } else {
             btnSprite = ButtonSprite::create("WGC", 30, true, "goldFont.fnt", "GJ_button_01.png", 30.f, 0.35f);
         }
 
@@ -324,7 +330,7 @@ class $modify(MyEditorUI, EditorUI) {
         this->addChild(menu, 100);
 
         auto winSize = CCDirector::get()->getWinSize();
-        CCPoint pos = { winSize.width - 114.f, winSize.height / 2.f + 62.f }; // fallback
+        CCPoint pos = { winSize.width - 114.f, winSize.height / 2.f + 62.f };
 
         if (auto ref = this->getChildByIDRecursive("view-groups-button")) {
             if (auto parent = ref->getParent()) {
